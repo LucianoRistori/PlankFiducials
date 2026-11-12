@@ -21,6 +21,9 @@ The workflow has two steps:
    fiducials and corner circles on a sensor, from a CMM measurement of one sensor.
 2. `fiducial_fit.py` analyses each plank measurement using that table.
 
+`make_examples.py` writes synthetic test files with known answers (see
+"Examples and tests").
+
 Requires Python 3 with numpy.
 
 ---
@@ -75,7 +78,7 @@ Output: `Label, X, Y, Z` per line (default name `PSFiducials_nominal.txt`).
 
 Example, from any directory:
 
-    fiducial_fit Layer1TopFiducials_20261028163846.txt
+    fiducial_fit L1TOP_Plank012_20261201101500.txt
 
 ### Which nominal table is used
 
@@ -113,6 +116,20 @@ LL2, ... (corner + module number). Header text and non-fiducial lines (for
 example circles) are ignored. An optional point named `ORG` defines the origin
 of the global coordinate system.
 
+- **File name.** It must start with `L<n>TOP` or `L<n>BOT`, where n = 1, 2 or 3
+  is the layer (for example `L1TOP_Plank012_20261201101500.txt`). The layer
+  and the face are taken from the name; any other name stops the program at
+  once. The face decides how the data are interpreted (see "Coordinate systems
+  and CMM setup").
+- **Corner names are module-local.** LL, LR, UR, UL refer to the corners of the
+  module in its own local frame (the frame of the nominal table), not to where
+  the corner appears on the CMM screen. On the top face, for example, the local
+  LL corner appears at the upper right of the CMM view.
+- **Number of modules.** The expected number for each layer and face is in the
+  table `MODULES_EXPECTED` in `fiducial_fit.py` (provisional: L1 3/4, L2 4/5,
+  L3 5/6 for TOP/BOT). A different number only gives a warning, so a partly
+  populated plank can still be analysed.
+
 What it does:
 
 1. **Per module:** identifies which fiducial was actually measured in each
@@ -120,11 +137,15 @@ What it does:
    the nominal table to the 4 measured points, and computes the 3D positions of
    the 4 corner circles. A module is flagged when its XY fit RMS exceeds the cut
    (default 30 um); the z non-planarity of the 4 points is reported separately.
-2. **Global "mean" system:** its axes are the mean orientation of the modules
-   (X, Y, Z = average local x, y and normal of the modules, made exactly
-   orthogonal); the origin is the `ORG` point if present, otherwise the
-   centroid of all circles. All modules are used; flags are informational.
-   See "The global reference system" below for the definition and the reasons.
+2. **Global "mean" system:** its axes are the mean orientation of the modules,
+   rotated to the global convention by the nominal face rotation (R_z(180) for
+   TOP, R_x(180) for BOT); the origin is the `ORG` point if present, otherwise
+   the centroid of all circles. All modules are used; flags are informational.
+   The report gives the angle between this frame and the CMM frame, and the
+   program **stops** if it exceeds `MAX_FRAME_ANGLE` (50 mrad, about 3
+   degrees): that means a wrong setup on the CMM or a wrong face in the file
+   name. See "Coordinate systems and CMM setup" and "The global reference
+   system" below.
 3. **Results:** circle positions and module poses (centre, rotation about Z,
    tilts about X and Y) in the mean system.
 4. **Superposition by X translations:** each module is shifted along X only,
@@ -145,8 +166,86 @@ commit, with a warning if the code had uncommitted changes), the full paths of
 the nominal table, the measurement file and the report file itself, and the
 quality cut, so different reports of the same input can be compared.
 
-`example_L1Bot.txt` is a sample 4-module measurement (bottom side) including
-template header lines.
+---
+
+## Examples and tests
+
+`make_examples.py` writes synthetic files with known answers into `examples/`:
+
+- `nominal_synthetic.txt`: a simple nominal table (not the real sensor table).
+- `L1TOP_example.txt` (3 modules) and `L1BOT_example.txt` (4 modules): modules
+  placed with known rotations and shifts, put on the CMM according to the
+  convention below, with a small arbitrary CMM misalignment and one substitute
+  fiducial per face.
+- `L1TOP_reversed_example.txt`: a top face measured with the plank reversed.
+
+Run, for example:
+
+    cd ~/code/CMM/PlankFiducials/examples && fiducial_fit L1TOP_example.txt --nominal nominal_synthetic.txt
+
+Expected results (step 3): TOP rotZ = +1, -1, 0 mrad and centre Y = 0, +10,
+-10 um; BOT rotZ = +1, 0, -1, 0 mrad and centre Y = -5, +15, -5, -5 um;
+substitutes UR05 (TOP module 2) and LL06 (BOT module 3). The reversed file
+must stop with a frame angle of about 180 degrees. Rerun these after any change
+to the code.
+
+---
+
+## Coordinate systems and CMM setup
+
+### The frames
+
+- **Global frame (one for both faces).** X along the plank, with the cooling
+  tubes at small X; Y across the plank; Z normal to the plank, pointing from
+  the bottom face towards the top face. It is right-handed. Seen from above
+  the top face: X to the right, Y away, Z up. Seen with the bottom face up
+  (plank turned over about X): X to the right, Y toward the viewer, Z down.
+- **Module local frame.** The frame of the nominal fiducial table, attached to
+  the sensor; local Z is the outward normal of the module face (away from the
+  plank). Modules are mounted so that:
+  - **TOP:** local X and Y are opposite to global X and Y, local Z = global Z.
+    Local = global rotated by 180 degrees about Z: **R_z(180)**.
+  - **BOT:** local X = global X, local Y and Z opposite to global Y and Z.
+    Local = global rotated by 180 degrees about X: **R_x(180)**.
+
+  Both are proper rotations; a bottom module is a top module turned by 180
+  degrees about global Y. Top and bottom modules are staggered along X on
+  purpose (full coverage, with overlaps used for alignment in situ).
+
+### Measuring on the CMM
+
+The plank always lies with the **cooling tubes on the left** and X running
+along the plank to the right. The CMM alignment is set so that its axes are
+the global axes:
+
+- **TOP face up:** X to the right, **Y away** from the operator, Z up.
+- **BOT face up:** X to the right, **Y toward** the operator, Z down (into
+  the table), so that the frame stays right-handed and equal to the global
+  frame.
+
+The corner points are named by the module-local corners (see "Input and
+options"). Each face is analysed on its own; only relative positions within
+a face are measured, and no attempt is made to relate the TOP and BOT frames.
+
+### How the program uses this
+
+The face (from the file name) gives the nominal face rotation F (R_z(180) or
+R_x(180)). Before any fit, the measured fiducials are rotated by F into the
+module-local orientation. This is exact (F is a 180-degree rotation, it adds
+no error), and it matters: fiducial identification is a 2D fit in the module
+plane, and on the bottom face the measured X-Y pattern is the mirror image of
+the nominal one (the 180-degree rotation about X reverses Y in the plane). No
+2D rotation can match a mirror image, so without this step identification
+would fail or pick wrong substitutes. After the fit, every result is brought
+back to measurement coordinates, and each module orientation is expressed in
+the global convention (identity for a module placed exactly as designed).
+
+The mean module orientation then gives the global frame. Since the CMM
+already measures in the global frame, the two must agree to within the CMM
+alignment (a few mrad). The program reports the angle between them and stops
+if it exceeds `MAX_FRAME_ANGLE`. A plank measured the wrong way round, or a
+file named TOP that contains a bottom face, gives about 180 degrees and is
+caught at once.
 
 ---
 
@@ -170,9 +269,12 @@ not absorb construction errors into its own definition.
   its fiducials: its local x axis (along the fiducial rows), local y axis and
   normal. The global axes are the **mean orientation of the modules**: the
   rotation that is closest, in the least-squares sense, to all module
-  rotations (the orthogonal part of their sum). In practice global X, Y and Z
-  are the average local x, y and normal of the modules, made exactly
-  perpendicular to each other.
+  rotations (the orthogonal part of their sum), **rotated to the global
+  convention** by the nominal face rotation (R_z(180) for TOP, R_x(180) for
+  BOT; see "Coordinate systems and CMM setup"). In practice global X, Y and Z
+  are the average module axes, made exactly perpendicular to each other and
+  pointing as the global axes do. The face rotation is exact, so it adds no
+  error and does not change the property explained below.
 - **Origin.** The `ORG` point if it is in the measurement file, otherwise the
   centroid of all circles of all modules. The origin only shifts all
   coordinates together and does not change any relative quantity.
