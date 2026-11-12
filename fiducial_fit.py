@@ -5,6 +5,8 @@ fiducial_fit.py - module and circle positions on a populated plank.
 Usage:  fiducial_fit.py MEASUREMENT_FILE [--nominal FILE] [--maxrms UM]
 
 MEASUREMENT_FILE : Label, X, Y, Z  with labels LL<m>, LR<m>, UR<m>, UL<m> for module m.
+                   The file name must start with L<n>TOP or L<n>BOT (n = 1, 2, 3):
+                   layer and face are taken from it.
                    Header and other non-fiducial lines are ignored.
                    An optional point labelled ORG (normally first line) defines the
                    XYZ origin of the global system; otherwise the centroid of the
@@ -36,6 +38,12 @@ GROUPS = {'LL': 16, 'LR': 18, 'UR': 18, 'UL': 16}
 CIRCLES = ['LLcircle', 'LRcircle', 'URcircle', 'ULcircle']
 DEFAULT_NOMINAL = ('~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/'
                    'PS_Fiducials/PSFiducials_nominal.txt')
+
+# Expected number of modules per (layer, face).  PROVISIONAL - to be checked.
+# A different number in the file only gives a warning.
+MODULES_EXPECTED = {(1, 'TOP'): 3, (1, 'BOT'): 4,
+                    (2, 'TOP'): 4, (2, 'BOT'): 5,
+                    (3, 'TOP'): 5, (3, 'BOT'): 6}
 
 
 def read_table(path):
@@ -96,6 +104,12 @@ def main():
         i = args.index('--nominal'); nominal = args[i + 1]; del args[i:i + 2]
     if len(args) != 1:
         sys.exit("usage: fiducial_fit MEASUREMENT_FILE [--nominal FILE] [--maxrms UM]")
+    # layer and face from the file name: it must start with L<n>TOP or L<n>BOT
+    fm = re.match(r'L([1-3])(TOP|BOT)', os.path.basename(args[0]))
+    if not fm:
+        sys.exit(f"File name must start with L<n>TOP or L<n>BOT (n = 1, 2 or 3): "
+                 f"{os.path.basename(args[0])}")
+    layer, face = int(fm.group(1)), fm.group(2)
     if nominal:
         source = '--nominal'
     elif os.environ.get('PLANK_NOMINAL'):
@@ -133,6 +147,12 @@ def main():
         print(f"WARNING: module {m} skipped - missing {', '.join(miss)}", file=sys.stderr)
     if not mods:
         sys.exit("No module has all 4 fiducials (LL, LR, UR, UL): nothing to analyse.")
+    nexp = MODULES_EXPECTED[(layer, face)]
+    count_note = ''
+    if len(allmods) != nexp:
+        count_note = (f"   <- WARNING: {len(allmods)} modules in the file, "
+                      f"{nexp} expected for L{layer}{face}")
+        print("WARNING:" + count_note.split('WARNING:')[1], file=sys.stderr)
 
     out = []
     pr = out.append
@@ -140,6 +160,7 @@ def main():
     pr(f"Code version  : fiducial_fit {code_version()}")
     pr(f"Nominal table : {args[0]}  (from {source})")
     pr(f"Measurement   : {args[1]}")
+    pr(f"Layer / face  : L{layer} {face}  (from the file name){count_note}")
     pr(f"Report file   : {name}")
     pr(f"Quality cut   : XY fit RMS < {maxrms*1000:.1f} um")
     pr(f"Modules       : {', '.join(mods)} analysed"
