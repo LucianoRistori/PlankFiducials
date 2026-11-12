@@ -5,6 +5,8 @@ fiducial_fit.py - module and circle positions on a populated plank.
 Usage:  fiducial_fit.py MEASUREMENT_FILE [--nominal FILE] [--maxrms UM]
 
 MEASUREMENT_FILE : Label, X, Y, Z  with labels LL<m>, LR<m>, UR<m>, UL<m> for module m.
+                   The corner names refer to the module-LOCAL corners (local frame
+                   of the nominal table), not to their position on the CMM screen.
                    The file name must start with L<n>TOP or L<n>BOT (n = 1, 2, 3):
                    layer and face are taken from it.
                    Header and other non-fiducial lines are ignored.
@@ -20,10 +22,12 @@ Step 1: for each module, identify which fiducial was actually measured in each
         group (LL 1-16, LR/UR 1-18, UL 1-16) by a 2D rigid fit over all label
         combinations, then fit a 3D rigid transform nominal -> measured and
         compute the 3D positions of the 4 circles.
-Step 2: global "mean" system: its axes are the mean orientation of the modules
-        (X, Y, Z = average local x, y and normal of the modules, made exactly
-        orthogonal); origin at ORG (if present) or at the centroid of the
-        circles. See README, "The global reference system", for the reasons.
+Step 2: global "mean" system: its axes are the mean orientation of the modules,
+        rotated to the global convention by the nominal face rotation
+        (R_z(180) for TOP, R_x(180) for BOT); origin at ORG (if present) or at
+        the centroid of the circles. The analysis stops if this frame differs
+        from the CMM frame by more than MAX_FRAME_ANGLE.
+        See README, "The global reference system", for the reasons.
 Step 3: transform circles and module poses to the mean system.
 Step 4: superimpose the modules by X translations only (best match in the
         least-squares sense) and report the translations and the residuals.
@@ -44,6 +48,18 @@ DEFAULT_NOMINAL = ('~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/'
 MODULES_EXPECTED = {(1, 'TOP'): 3, (1, 'BOT'): 4,
                     (2, 'TOP'): 4, (2, 'BOT'): 5,
                     (3, 'TOP'): 5, (3, 'BOT'): 6}
+
+# Nominal rotation from the module local frame to the global (CMM) frame,
+# for each face (see README, "Coordinate systems").  Both are 180-degree
+# rotations, so each matrix is its own inverse.
+#   TOP: local X, Y opposite to global X, Y, Z the same   -> R_z(180)
+#   BOT: local X same as global X, Y and Z opposite        -> R_x(180)
+FACE_ROT = {'TOP': np.diag([-1.0, -1.0, 1.0]),
+            'BOT': np.diag([1.0, -1.0, -1.0])}
+
+# The global frame derived from the modules must agree with the CMM frame.
+# A larger angle means a wrong setup (e.g. plank reversed) or wrong face.
+MAX_FRAME_ANGLE = 0.050     # rad (about 3 degrees)
 
 
 def read_table(path):
@@ -138,6 +154,12 @@ def main():
     # keep only fiducial points LL<m>, LR<m>, UR<m>, UL<m>; ignore anything else
     # (e.g. circle lines from the ZONE3 circle block)
     meas = {k: v for k, v in meas.items() if re.fullmatch(r'(LL|LR|UR|UL)\d+', k)}
+    # Bring the measured fiducials to the module-local orientation with the
+    # nominal face rotation F (exact, no error), so that the fits of step 1
+    # (2D identification and 3D fit) compare like with like.  Results are
+    # brought back to measurement coordinates after the fit.
+    F = FACE_ROT[face]
+    meas = {k: F @ v for k, v in meas.items()}
     allmods = sorted({k[2:] for k in meas}, key=lambda s: (len(s), s))
     # a module with a missing corner fiducial is skipped (clear message, analysis goes on)
     skipped = {m: [g + m for g in GROUPS if g + m not in meas] for m in allmods}
@@ -177,7 +199,13 @@ def main():
         R, t, r = rigid3d(A, B)
         rms = np.sqrt((r[:, :2] ** 2).sum(1).mean())      # XY quality
         warp = np.abs(r[:, 2]).mean()                     # z non-planarity of the 4 points
-        circ = {c: R @ nom[c] + t for c in CIRCLES}
+        # back to measurement coordinates: points p = F q; module orientation
+        # expressed in the global convention: F R F (= identity for a module
+        # placed exactly as designed)
+        r = r @ F
+        circ = {c: F @ (R @ nom[c] + t) for c in CIRCLES}
+        R = F @ R @ F
+        t = F @ t
         good = rms < maxrms
         M[m] = dict(names=names, R=R, t=t, r=r, rms=rms, warp=warp, circ=circ, good=good)
         pr(f"\nModule {m}:  {'OK' if good else 'FLAGGED (XY fit RMS above cut)'}")
@@ -203,14 +231,24 @@ def main():
     U, S, Vt = np.linalg.svd(sum(M[m]['R'] for m in goodm))
     Rmean = U @ np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]) @ Vt
     X, Y, n = Rmean[:, 0], Rmean[:, 1], Rmean[:, 2]
-    if n[2] < 0:                       # keep Z pointing up in measurement coordinates
-        X, Y, n = X, -Y, -n
     G = np.vstack([X, Y, n])          # rows = global axes in measurement coords
+    # the derived frame must agree with the CMM frame
+    frame_angle = np.arccos(np.clip((np.trace(Rmean) - 1) / 2, -1, 1))
+    if frame_angle > MAX_FRAME_ANGLE:
+        sys.exit(f"STOP: the frame derived from the modules is rotated by "
+                 f"{np.degrees(frame_angle):.1f} degrees from the CMM frame "
+                 f"(limit {np.degrees(MAX_FRAME_ANGLE):.1f}).\n"
+                 f"Check the setup on the CMM (cooling tubes on the left; Y away "
+                 f"for TOP, toward you for BOT) and that the file name ({face}) "
+                 f"matches the face measured.")
     O = org if org is not None else cen
     to_g = lambda p: G @ (p - O)
 
     pr("\nSTEP 2 - global mean system (in measurement coordinates)")
     pr(f"   modules used : {', '.join(goodm)}")
+    pr(f"   face rotation: {'R_z(180)' if face == 'TOP' else 'R_x(180)'} (local -> global)")
+    pr(f"   angle between this frame and the CMM frame: {frame_angle*1000:.3f} mrad"
+       f"  (limit {MAX_FRAME_ANGLE*1000:.0f} mrad)")
     pr(f"   origin       : {'ORG point' if org is not None else 'centroid of circles'}"
        f"  ({O[0]:.4f}, {O[1]:.4f}, {O[2]:.4f})")
     for lab, v in zip('XYZ', G):
