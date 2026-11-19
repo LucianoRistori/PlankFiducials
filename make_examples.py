@@ -38,7 +38,7 @@ def Rxyz(a, b, c):  # small rotations about x, y, z (rad)
     Rz = np.array([[np.cos(c),-np.sin(c),0],[np.sin(c),np.cos(c),0],[0,0,1]])
     return Rz @ Ry @ Rx
 
-F = {'TOP': np.diag([-1., -1, 1]), 'BOT': np.diag([1., -1, -1])}
+F = {'TOP': np.eye(3), 'BOT': np.diag([1., -1, -1])}   # local -> global, per face
 def make(name, face, nmod, dev, extra=np.eye(3), subs=None):
     lines = ["Header text,from template", "Name,X,Y,Z"]
     cmm = Rxyz(0.0005, -0.0003, 0.002)         # arbitrary small CMM alignment

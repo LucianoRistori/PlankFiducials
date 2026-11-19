@@ -24,7 +24,7 @@ Step 1: for each module, identify which fiducial was actually measured in each
         compute the 3D positions of the 4 circles.
 Step 2: global "mean" system: its axes are the mean orientation of the modules,
         rotated to the global convention by the nominal face rotation
-        (R_z(180) for TOP, R_x(180) for BOT); origin at ORG (if present) or at
+        (identity for TOP, R_x(180) for BOT); origin at ORG (if present) or at
         the centroid of the circles. The analysis stops if this frame differs
         from the CMM frame by more than MAX_FRAME_ANGLE.
         See README, "The global reference system", for the reasons.
@@ -50,11 +50,11 @@ MODULES_EXPECTED = {(1, 'TOP'): 3, (1, 'BOT'): 4,
                     (3, 'TOP'): 5, (3, 'BOT'): 6}
 
 # Nominal rotation from the module local frame to the global (CMM) frame,
-# for each face (see README, "Coordinate systems").  Both are 180-degree
-# rotations, so each matrix is its own inverse.
-#   TOP: local X, Y opposite to global X, Y, Z the same   -> R_z(180)
+# for each face (see README, "Coordinate systems").  Each matrix is its own
+# inverse.
+#   TOP: local X, Y, Z the same as global                  -> identity
 #   BOT: local X same as global X, Y and Z opposite        -> R_x(180)
-FACE_ROT = {'TOP': np.diag([-1.0, -1.0, 1.0]),
+FACE_ROT = {'TOP': np.diag([1.0, 1.0, 1.0]),
             'BOT': np.diag([1.0, -1.0, -1.0])}
 
 # The global frame derived from the modules must agree with the CMM frame.
@@ -246,7 +246,7 @@ def main():
 
     pr("\nSTEP 2 - global mean system (in measurement coordinates)")
     pr(f"   modules used : {', '.join(goodm)}")
-    pr(f"   face rotation: {'R_z(180)' if face == 'TOP' else 'R_x(180)'} (local -> global)")
+    pr(f"   face rotation: {'identity' if face == 'TOP' else 'R_x(180)'} (local -> global)")
     pr(f"   angle between this frame and the CMM frame: {frame_angle*1000:.3f} mrad"
        f"  (limit {MAX_FRAME_ANGLE*1000:.0f} mrad)")
     pr(f"   origin       : {'ORG point' if org is not None else 'centroid of circles'}"

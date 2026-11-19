@@ -138,7 +138,7 @@ What it does:
    the 4 corner circles. A module is flagged when its XY fit RMS exceeds the cut
    (default 30 um); the z non-planarity of the 4 points is reported separately.
 2. **Global "mean" system:** its axes are the mean orientation of the modules,
-   rotated to the global convention by the nominal face rotation (R_z(180) for
+   rotated to the global convention by the nominal face rotation (identity for
    TOP, R_x(180) for BOT); the origin is the `ORG` point if present, otherwise
    the centroid of all circles. All modules are used; flags are informational.
    The report gives the angle between this frame and the CMM frame, and the
@@ -203,13 +203,17 @@ to the code.
 - **Module local frame.** The frame of the nominal fiducial table, attached to
   the sensor; local Z is the outward normal of the module face (away from the
   plank). Modules are mounted so that:
-  - **TOP:** local X and Y are opposite to global X and Y, local Z = global Z.
-    Local = global rotated by 180 degrees about Z: **R_z(180)**.
+  - **TOP:** local X, Y and Z are the same as global X, Y and Z: the
+    nominal fiducial positions appear "straight" in the measurement.
   - **BOT:** local X = global X, local Y and Z opposite to global Y and Z.
-    Local = global rotated by 180 degrees about X: **R_x(180)**.
+    Local = global rotated by 180 degrees about X: **R_x(180)**. In the X-Y
+    plane the measured pattern appears "flipped" (mirror image in Y).
 
-  Both are proper rotations; a bottom module is a top module turned by 180
-  degrees about global Y. Top and bottom modules are staggered along X on
+  A bottom module is a top module turned by 180 degrees about global X. On
+  both faces the orientation arrow on the sensor points to -X; it sits at the
+  +Y edge of the module on the top face and at the -Y edge on the bottom face.
+  Each module is held by three screws, one on the arrow side and two on the
+  opposite side; their positions are rigid with respect to the arrow. Top and bottom modules are staggered along X on
   purpose (full coverage, with overlaps used for alignment in situ).
 
 ### Measuring on the CMM
@@ -229,10 +233,10 @@ a face are measured, and no attempt is made to relate the TOP and BOT frames.
 
 ### How the program uses this
 
-The face (from the file name) gives the nominal face rotation F (R_z(180) or
-R_x(180)). Before any fit, the measured fiducials are rotated by F into the
-module-local orientation. This is exact (F is a 180-degree rotation, it adds
-no error), and it matters: fiducial identification is a 2D fit in the module
+The face (from the file name) gives the nominal face rotation F (identity for
+TOP, R_x(180) for BOT). Before any fit, the measured fiducials are rotated by
+F into the module-local orientation. This is exact (F is the identity or a
+180-degree rotation, it adds no error), and on the bottom face it matters: fiducial identification is a 2D fit in the module
 plane, and on the bottom face the measured X-Y pattern is the mirror image of
 the nominal one (the 180-degree rotation about X reverses Y in the plane). No
 2D rotation can match a mirror image, so without this step identification
@@ -270,7 +274,7 @@ not absorb construction errors into its own definition.
   normal. The global axes are the **mean orientation of the modules**: the
   rotation that is closest, in the least-squares sense, to all module
   rotations (the orthogonal part of their sum), **rotated to the global
-  convention** by the nominal face rotation (R_z(180) for TOP, R_x(180) for
+  convention** by the nominal face rotation (identity for TOP, R_x(180) for
   BOT; see "Coordinate systems and CMM setup"). In practice global X, Y and Z
   are the average module axes, made exactly perpendicular to each other and
   pointing as the global axes do. The face rotation is exact, so it adds no
