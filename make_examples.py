@@ -2,35 +2,30 @@
 """
 make_examples.py - synthetic test data for fiducial_fit.py, with known answers.
 
-Writes into the examples/ folder next to this script:
-  nominal_synthetic.txt       a simple nominal table (NOT the real PS sensor table)
+Uses the real nominal table (constant NOMINAL in fiducial_fit.py) and writes
+into the examples/ folder next to this script:
   L1TOP_example.txt           3 modules, top face, new CMM convention
   L1BOT_example.txt           4 modules, bottom face, new CMM convention
   L1TOP_reversed_example.txt  top face measured with the plank reversed: must STOP
 
 The modules are placed in the global frame with known deviations (devT, devB
 below), then put on the CMM with a small arbitrary misalignment. Corner names
-are module-local. Run, for example:
-  fiducial_fit examples/L1TOP_example.txt --nominal examples/nominal_synthetic.txt
+are module-local; the default fiducials are LL01, LR03, UR03, UL01. Run, e.g.:
+  fiducial_fit examples/L1TOP_example.txt
 Expected (step 3): TOP rotZ = +1, -1, 0 mrad, centre Y = 0, +10, -10 um;
                    BOT rotZ = +1, 0, -1, 0 mrad, centre Y = -5, +15, -5, -5 um;
                    substitutes UR05 (TOP module 2) and LL06 (BOT module 3).
 """
-import os
-OUT = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'examples')
+import os, sys, importlib.util
+import numpy as np
+HERE = os.path.dirname(os.path.realpath(__file__))
+OUT = os.path.join(HERE, 'examples')
 os.makedirs(OUT, exist_ok=True)
-import numpy as np, sys
-w, h = 35.03, 97.8
-corner = {'LL': (0, 0, 1, 1), 'LR': (w, 0, -1, 1), 'UR': (w, h, -1, -1), 'UL': (0, h, 1, -1)}
-N = {'LL': 16, 'LR': 18, 'UR': 18, 'UL': 16}
-nom = {}
-for g, (x, y, sx, sy) in corner.items():
-    for k in range(1, N[g] + 1):
-        i, j = (k - 1) % 4, (k - 1) // 4
-        nom[f"{g}{k:02d}"] = np.array([x + sx * i * 1.0, y + sy * j * 1.0, 0.0])
-    nom[f"{g}circle"] = np.array([x + sx * 2.5, y + sy * 2.5, 0.0])
-with open(os.path.join(OUT, 'nominal_synthetic.txt'), 'w') as f:
-    for k, v in nom.items(): f.write(f"{k},{v[0]:.4f},{v[1]:.4f},{v[2]:.4f}\n")
+spec = importlib.util.spec_from_file_location('ff', os.path.join(HERE, 'fiducial_fit.py'))
+ff = importlib.util.module_from_spec(spec); spec.loader.exec_module(ff)
+nom = ff.read_table(os.path.expanduser(ff.NOMINAL))
+corner = ['LL', 'LR', 'UR', 'UL']
+DEFAULT = {'LL': 1, 'LR': 3, 'UR': 3, 'UL': 1}     # outermost symmetric fiducials
 
 def Rxyz(a, b, c):  # small rotations about x, y, z (rad)
     Rx = np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]])
@@ -45,10 +40,10 @@ def make(name, face, nmod, dev, extra=np.eye(3), subs=None):
     for m in range(1, nmod + 1):
         a, b, c, dx, dy, dz = dev[m - 1]
         Rd = Rxyz(a, b, c)
-        cen_local = np.array([w / 2, h / 2, 0])
+        cen_local = np.mean([nom[f"{g}circle"] for g in corner], axis=0)
         cpos = np.array([(m - 1) * 85.9 + dx, dy, 2.5 + dz])
         for g in corner:
-            lab = f"{g}{(subs or {}).get((m,g),1):02d}"
+            lab = f"{g}{(subs or {}).get((m, g), DEFAULT[g]):02d}"
             q = nom[lab] - cen_local
             p = extra @ (cmm @ (Rd @ F[face] @ q + cpos)) + np.array([100, 50, 0])
             lines.append(f"{g}{m},{p[0]:.4f},{p[1]:.4f},{p[2]:.4f}")

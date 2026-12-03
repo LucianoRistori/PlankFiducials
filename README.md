@@ -105,34 +105,30 @@ the source, the tolerance and the excluded fiducials.
 
 ## fiducial_fit.py
 
-    fiducial_fit MEASUREMENT_FILE [--nominal FILE] [--maxrms UM]
+    fiducial_fit MEASUREMENT_FILE [--maxrms UM]
 
 Example, from any directory:
 
     fiducial_fit L1TOP_Plank012_20261201101500.txt
 
-### Which nominal table is used
+### The nominal table
 
-The nominal table is not given on the command line in normal use. The program
-looks for it in this order and uses the first one that applies:
+There is a single nominal table, and the program always uses it:
 
-1. `--nominal FILE` on the command line, if given (for an occasional
-   different table).
-2. The environment variable `PLANK_NOMINAL`, if it is set, e.g. in
-   `~/.bash_profile`:
+    ~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt
 
-        export PLANK_NOMINAL=~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt
+Its path is the constant `NOMINAL` in `fiducial_fit.py`. It cannot be changed
+from the command line or the environment, so every analysis uses the same
+table. All sensors are identical, so the table is not expected to change; if
+it ever has to be rebuilt, change `NOMINAL` in the code and commit, so the code
+version in each report identifies the table used.
 
-3. The built-in default (constant `DEFAULT_NOMINAL` in `fiducial_fit.py`):
-   `~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt`
+The first lines of every report give the table's full path. If the file does
+not exist, the program stops with an error.
 
-Old measurements taken at fiducials that are not in the symmetric table (for
-example the October 2026 L1 bottom runs, measured at LR01 and UR01) need the
-full table: `--nominal .../PS_Fiducials/PSFiducials_nominal_20261203.txt`.
-
-The first line of every report states which table was used and where it came
-from (`--nominal`, `PLANK_NOMINAL` or `built-in default`). If the file does not
-exist, the program stops with an error saying which path it tried.
+Measurements taken at fiducials that are not in this table cannot be analysed.
+This applies to the October 2026 L1 bottom repeat runs (measured at LR01 and
+UR01); their reports, made with the old table, remain in `results/`.
 
 ### Input and options
 
@@ -207,7 +203,9 @@ quality cut, so different reports of the same input can be compared.
 
 `make_examples.py` writes synthetic files with known answers into `examples/`:
 
-- `nominal_synthetic.txt`: a simple nominal table (not the real sensor table).
+The examples use the real nominal table and the default fiducials LL01, LR03,
+UR03, UL01.
+
 - `L1TOP_example.txt` (3 modules) and `L1BOT_example.txt` (4 modules): modules
   placed with known rotations and shifts, put on the CMM according to the
   convention below, with a small arbitrary CMM misalignment and one substitute
@@ -216,7 +214,7 @@ quality cut, so different reports of the same input can be compared.
 
 Run, for example:
 
-    cd ~/code/CMM/PlankFiducials/examples && fiducial_fit L1TOP_example.txt --nominal nominal_synthetic.txt
+    cd ~/code/CMM/PlankFiducials/examples && fiducial_fit L1TOP_example.txt
 
 Expected results (step 3): TOP rotZ = +1, -1, 0 mrad and centre Y = 0, +10,
 -10 um; BOT rotZ = +1, 0, -1, 0 mrad and centre Y = -5, +15, -5, -5 um;

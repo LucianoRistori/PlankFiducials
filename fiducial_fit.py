@@ -2,7 +2,7 @@
 """
 fiducial_fit.py - module and circle positions on a populated plank.
 
-Usage:  fiducial_fit.py MEASUREMENT_FILE [--nominal FILE] [--maxrms UM]
+Usage:  fiducial_fit.py MEASUREMENT_FILE [--maxrms UM]
 
 MEASUREMENT_FILE : Label, X, Y, Z  with labels LL<m>, LR<m>, UR<m>, UL<m> for module m.
                    The corner names refer to the module-LOCAL corners (local frame
@@ -13,10 +13,10 @@ MEASUREMENT_FILE : Label, X, Y, Z  with labels LL<m>, LR<m>, UR<m>, UL<m> for mo
                    An optional point labelled ORG (normally first line) defines the
                    XYZ origin of the global system; otherwise the centroid of the
                    circles of all modules is used.
-Nominal table    : Label, X, Y, Z (sensor frame), found in this order:
-                   1. --nominal FILE
-                   2. environment variable PLANK_NOMINAL
-                   3. built-in default DEFAULT_NOMINAL (below)
+Nominal table    : Label, X, Y, Z (sensor frame). Always the single table
+                   NOMINAL (below); it cannot be changed from the command line
+                   or the environment. If the table is ever rebuilt, change
+                   NOMINAL here and commit.
 
 Step 1: for each module, identify which fiducial was actually measured in each
         group (LL 1-16, LR/UR 1-18, UL 1-16) by a 2D rigid fit over all label
@@ -40,7 +40,9 @@ import numpy as np
 
 GROUPS = {'LL': 16, 'LR': 18, 'UR': 18, 'UL': 16}
 CIRCLES = ['LLcircle', 'LRcircle', 'URcircle', 'ULcircle']
-DEFAULT_NOMINAL = ('~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/'
+# Default (outermost symmetric) fiducial of each corner; any other is a substitute
+DEFAULT_FIDUCIAL = {'LL': 'LL01', 'LR': 'LR03', 'UR': 'UR03', 'UL': 'UL01'}
+NOMINAL = ('~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/'
                    'PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt')
 
 # Expected number of modules per (layer, face).  PROVISIONAL - to be checked.
@@ -119,27 +121,18 @@ def main():
     maxrms = 0.030
     if '--maxrms' in args:
         i = args.index('--maxrms'); maxrms = float(args[i + 1]) / 1000; del args[i:i + 2]
-    nominal = None
-    if '--nominal' in args:
-        i = args.index('--nominal'); nominal = args[i + 1]; del args[i:i + 2]
-    if len(args) != 1:
-        sys.exit("usage: fiducial_fit MEASUREMENT_FILE [--nominal FILE] [--maxrms UM]")
+    if len(args) != 1 or args[0].startswith('-'):
+        sys.exit("usage: fiducial_fit MEASUREMENT_FILE [--maxrms UM]")
     # layer and face from the file name: it must start with L<n>TOP or L<n>BOT
     fm = re.match(r'L([1-3])(TOP|BOT)', os.path.basename(args[0]))
     if not fm:
         sys.exit(f"File name must start with L<n>TOP or L<n>BOT (n = 1, 2 or 3): "
                  f"{os.path.basename(args[0])}")
     layer, face = int(fm.group(1)), fm.group(2)
-    if nominal:
-        source = '--nominal'
-    elif os.environ.get('PLANK_NOMINAL'):
-        nominal, source = os.environ['PLANK_NOMINAL'], 'PLANK_NOMINAL'
-    else:
-        nominal, source = DEFAULT_NOMINAL, 'built-in default'
-    nominal = os.path.expanduser(nominal)
+    nominal = os.path.expanduser(NOMINAL)
     if not os.path.isfile(nominal):
-        sys.exit(f"Nominal table not found: {nominal}  (from {source})\n"
-                 "Give it with --nominal FILE or set PLANK_NOMINAL.")
+        sys.exit(f"Nominal table not found: {nominal}\n"
+                 "It is fixed in fiducial_fit.py (constant NOMINAL).")
     mfile = args[0]
     if not os.path.isfile(mfile) and os.path.isfile(mfile + '.txt'):
         mfile += '.txt'                     # allow the name without .txt
@@ -184,7 +177,7 @@ def main():
     pr = out.append
     pr(f"Analysis date : {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     pr(f"Code version  : fiducial_fit {code_version()}")
-    pr(f"Nominal table : {args[0]}  (from {source})")
+    pr(f"Nominal table : {args[0]}")
     pr(f"Measurement   : {args[1]}")
     pr(f"Layer / face  : L{layer} {face}  (from the file name){count_note}")
     pr(f"Report file   : {name}")
@@ -214,7 +207,7 @@ def main():
         M[m] = dict(names=names, R=R, t=t, r=r, rms=rms, warp=warp, circ=circ, good=good)
         pr(f"\nModule {m}:  {'OK' if good else 'FLAGGED (XY fit RMS above cut)'}")
         for g, n in zip(GROUPS, names):
-            sub = '' if n == f"{g}01" else '   <- substitute'
+            sub = '' if n == DEFAULT_FIDUCIAL[g] else '   <- substitute'
             pr(f"   {g}{m:<3s} identified as {n}{sub}")
         pr(f"   identification: best 2D RMS {rms2*1000:.1f} um, next best {next2*1000:.0f} um")
         pr(f"   3D fit: XY RMS {rms*1000:.1f} um;  z non-planarity (mean |dz|) {warp*1000:.1f} um")
