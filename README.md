@@ -154,8 +154,9 @@ of the global coordinate system.
   and CMM setup").
 - **Corner names are module-local.** LL, LR, UR, UL refer to the corners of the
   module in its own local frame (the frame of the nominal table), not to where
-  the corner appears on the CMM screen. On the top face, for example, the local
-  LL corner appears at the upper right of the CMM view.
+  the corner appears on the CMM screen. Seen from outside the face being
+  measured, with the cooling tubes on the left, the local LL corner is the one
+  nearest the operator on the left, on both faces.
 - **Number of modules.** The expected number for each layer and face is in the
   table `MODULES_EXPECTED` in `fiducial_fit.py` (L1 3/4, L2 5/6,
   L3 7/8 for TOP/BOT). A different number only gives a warning, so a partly
@@ -228,6 +229,8 @@ to the code.
 
 ### The frames
 
+- **Faces.** The TOP face is the one the cooling tubes come out of; the other
+  is the BOT face.
 - **Global frame (one for both faces).** X along the plank, with the cooling
   tubes at small X; Y across the plank; Z normal to the plank, pointing from
   the bottom face towards the top face. It is right-handed. Seen from above
