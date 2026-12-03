@@ -157,8 +157,8 @@ of the global coordinate system.
   the corner appears on the CMM screen. On the top face, for example, the local
   LL corner appears at the upper right of the CMM view.
 - **Number of modules.** The expected number for each layer and face is in the
-  table `MODULES_EXPECTED` in `fiducial_fit.py` (provisional: L1 3/4, L2 4/5,
-  L3 5/6 for TOP/BOT). A different number only gives a warning, so a partly
+  table `MODULES_EXPECTED` in `fiducial_fit.py` (L1 3/4, L2 5/6,
+  L3 7/8 for TOP/BOT). A different number only gives a warning, so a partly
   populated plank can still be analysed.
 
 What it does:

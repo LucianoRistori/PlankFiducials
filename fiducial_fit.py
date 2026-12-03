@@ -45,11 +45,11 @@ DEFAULT_FIDUCIAL = {'LL': 'LL01', 'LR': 'LR03', 'UR': 'UR03', 'UL': 'UL01'}
 NOMINAL = ('~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/'
                    'PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt')
 
-# Expected number of modules per (layer, face).  PROVISIONAL - to be checked.
+# Expected number of modules per (layer, face), checked December 2026.
 # A different number in the file only gives a warning.
 MODULES_EXPECTED = {(1, 'TOP'): 3, (1, 'BOT'): 4,
-                    (2, 'TOP'): 4, (2, 'BOT'): 5,
-                    (3, 'TOP'): 5, (3, 'BOT'): 6}
+                    (2, 'TOP'): 5, (2, 'BOT'): 6,
+                    (3, 'TOP'): 7, (3, 'BOT'): 8}
 
 # Nominal rotation from the module local frame to the global (CMM) frame,
 # for each face (see README, "Coordinate systems").  Each matrix is its own
