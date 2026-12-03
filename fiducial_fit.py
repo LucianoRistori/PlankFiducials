@@ -41,7 +41,7 @@ import numpy as np
 GROUPS = {'LL': 16, 'LR': 18, 'UR': 18, 'UL': 16}
 CIRCLES = ['LLcircle', 'LRcircle', 'URcircle', 'ULcircle']
 DEFAULT_NOMINAL = ('~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/'
-                   'PS_Fiducials/PSFiducials_nominal.txt')
+                   'PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt')
 
 # Expected number of modules per (layer, face).  PROVISIONAL - to be checked.
 # A different number in the file only gives a warning.
@@ -100,9 +100,13 @@ def rigid3d(A, B):
 
 
 def identify(nom, B2):
-    """Return (best labels, best rms, next-best rms) using 2D rigid fits."""
+    """Return (best labels, best rms, next-best rms) using 2D rigid fits.
+    Only fiducials present in the nominal table are candidates (the symmetric
+    table leaves some out)."""
     res = []
-    for combo in itertools.product(*[range(1, n + 1) for n in GROUPS.values()]):
+    cand = [[i for i in range(1, n + 1) if f"{g}{i:02d}" in nom]
+            for g, n in GROUPS.items()]
+    for combo in itertools.product(*cand):
         names = [f"{g}{i:02d}" for g, i in zip(GROUPS, combo)]
         A = np.array([nom[n][:2] for n in names])
         res.append((rigid2d(A, B2), names))

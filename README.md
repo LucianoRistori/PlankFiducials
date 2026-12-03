@@ -1,7 +1,7 @@
 # PlankFiducials
 
 **Author:** Luciano Ristori
-**Date:** November 2026
+**Date:** November-December 2026
 
 ---
 
@@ -11,14 +11,19 @@ Python tools to analyse OGP CMM (ZONE3) measurements of fiducials on silicon
 sensor modules mounted on a populated plank.
 
 Each module is measured at 4 fiducials, one near each corner (LL, LR, UR, UL).
-The default fiducials are the outermost ones (LL01, LR01, UR01, UL01), but any
-fiducial along the same row may be used instead when the default one is hidden,
-for example by encapsulant. The analysis recognises substitutes automatically.
+The default fiducials are LL01, LR03, UR03, UL01 (the outermost fiducials that
+are symmetric under a 180-degree rotation of the sensor, see
+make_symmetric_table.py), but any fiducial of the table along the same row may
+be used instead when the default one is hidden, for example by encapsulant. The
+analysis recognises substitutes automatically.
 
 The workflow has two steps:
 
 1. `make_nominal_table.py` builds, once, the table of nominal positions of all
-   fiducials and corner circles on a sensor, from a CMM measurement of one sensor.
+   fiducials and corner circles on a sensor, from a CMM measurement of one sensor
+   (best: the average of several runs).
+   `make_symmetric_table.py` then keeps only the fiducials that are symmetric
+   under a 180-degree rotation; this is the table used for planks.
 2. `fiducial_fit.py` analyses each plank measurement using that table.
 
 `make_examples.py` writes synthetic test files with known answers (see
@@ -34,9 +39,10 @@ Clone the repository and link the two scripts into `~/bin` (which must be on
 the shell's search path), so they can be run from any directory:
 
     git clone https://github.com/LucianoRistori/PlankFiducials.git ~/code/CMM/PlankFiducials
-    chmod +x ~/code/CMM/PlankFiducials/fiducial_fit.py ~/code/CMM/PlankFiducials/make_nominal_table.py
+    chmod +x ~/code/CMM/PlankFiducials/*.py
     ln -s ~/code/CMM/PlankFiducials/fiducial_fit.py ~/bin/fiducial_fit
     ln -s ~/code/CMM/PlankFiducials/make_nominal_table.py ~/bin/make_nominal_table
+    ln -s ~/code/CMM/PlankFiducials/make_symmetric_table.py ~/bin/make_symmetric_table
 
 The links point to the files in the repository, so any change (or `git pull`)
 takes effect immediately; nothing needs to be reinstalled. Check with
@@ -54,13 +60,20 @@ the `.py` extension, e.g. `fiducial_fit MEASUREMENT_FILE`.
 Input: a CMM measurement of all fiducials of one sensor (`Label, X, Y, Z` per
 line): the 4 corner circles (LLcircle, LRcircle, URcircle, ULcircle) and the
 fiducial rows LL01-LL16, LR01-LR18, UR01-UR18, UL01-UL16, in a sensor frame with
-LLcircle at the origin and LRcircle on the x axis.
+LLcircle at the origin and LRcircle on the x axis. It may also be the average
+of several runs of the same sensor (same labels, one line per point); the
+current table was made this way, from 10 runs with the sensor moved between
+them.
 
 What it does:
 
 - Fits an exact 1.000 mm grid to the fiducials (the pattern is lithographic, so
-  the grid is exact). Outliers (default cut 4 um) are fiducials of a slightly
-  different shape; they are excluded from the fit.
+  the grid is exact). Outliers (default cut 4 um) are excluded from the fit.
+  With correct finder settings in the ZONE3 routine there are none: in
+  December 2026 all 68 fiducials fitted the grid within about 1 um. Earlier
+  outliers of 12-110 um turned out to be wrong Centroid thresholds in
+  individual routine steps, not real features; an outlier is a reason to check
+  that step's finder.
 - Idealises the circles to an exact rectangle (mean measured width and height).
 - Centres the fiducial grid on the circle rectangle, with rows exactly parallel
   to x and y.
@@ -69,6 +82,24 @@ What it does:
 - Z = 0 for all points.
 
 Output: `Label, X, Y, Z` per line (default name `PSFiducials_nominal.txt`).
+
+---
+
+## make_symmetric_table.py
+
+    make_symmetric_table NOMINAL_TABLE [OUTPUT_FILE] [--tol UM]
+
+On some modules the sensor is mounted rotated by 180 degrees. This has no
+effect on the sensitive area, but the fiducial pattern is not fully symmetric.
+The program keeps only the fiducials whose 180-degree partner (rotation about
+the centre of the 4 corner circles) falls within TOL (default 2 um) of another
+fiducial of the table; the circles are always kept. With this table neither the
+CMM routine nor the analysis needs to know which sensors are rotated.
+
+With the December 2026 table, 64 of the 68 fiducials are kept; excluded are
+LR01, LR02, UR01, UR02 (the extra fiducials at the ends of the 18-long rows).
+The input table is not modified; comment lines (#) at the top of the output give
+the source, the tolerance and the excluded fiducials.
 
 ---
 
@@ -90,10 +121,14 @@ looks for it in this order and uses the first one that applies:
 2. The environment variable `PLANK_NOMINAL`, if it is set, e.g. in
    `~/.bash_profile`:
 
-        export PLANK_NOMINAL=~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal.txt
+        export PLANK_NOMINAL=~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt
 
 3. The built-in default (constant `DEFAULT_NOMINAL` in `fiducial_fit.py`):
-   `~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal.txt`
+   `~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt`
+
+Old measurements taken at fiducials that are not in the symmetric table (for
+example the October 2026 L1 bottom runs, measured at LR01 and UR01) need the
+full table: `--nominal .../PS_Fiducials/PSFiducials_nominal_20261203.txt`.
 
 The first line of every report states which table was used and where it came
 from (`--nominal`, `PLANK_NOMINAL` or `built-in default`). If the file does not
@@ -344,6 +379,9 @@ Nominal table, the raw sensor measurement it comes from, plank measurements
 and results are kept in Dropbox, not in this repository:
 
     ~/Dropbox/Documents/CMS/CMM_Work/Planks/PopulatedPlanks/
-        PS_Fiducials/PSFiducials_20261102162326.txt   raw sensor measurement
-        PS_Fiducials/PSFiducials_nominal.txt          nominal table
+        PS_Fiducials/PSFiducials_20261203*.txt                  10 raw sensor runs (3 Dec 2026)
+        PS_Fiducials/PSFiducials_avg10_20261203.txt             their average
+        PS_Fiducials/PSFiducials_nominal_20261203.txt           nominal table (all 68 fiducials)
+        PS_Fiducials/PSFiducials_nominal_20261203_symmetric.txt symmetric table (default for planks)
+        PS_Fiducials/old_tables/                                November 2026 tables (reference only)
         results/                                      analysis results
